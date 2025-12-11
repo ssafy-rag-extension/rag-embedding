@@ -202,21 +202,65 @@ async def embedding_process(
         embedded_chunks: List[Dict[str, Any]] = []
 
         try:
-            payload = {
-                "documents": documents,
-                "models": [model_name],
+            # RUNPOD Logic (Commented out)
+            # payload = {
+            #     "documents": documents,
+            #     "models": [model_name],
+            # }
+            # provider_url = settings.embedding_provider_url.rstrip("/") + "/api/v1/embedding/documents"
+            # logger.info(f"Requesting external embeddings: url={provider_url}, model={model_name}, docs={len(documents)}")
+            # async with httpx.AsyncClient(timeout=60.0, follow_redirects=True) as client:
+            #     resp = await client.post(provider_url, json=payload)
+            #     resp.raise_for_status()
+            #     data = resp.json()
+            #     # 기대 응답: result.data.embeddings[model_name] -> List[List[float]]
+            #     embeddings_map = (((data or {}).get("result") or {}).get("data") or {}).get("embeddings") or {}
+            #     vectors = embeddings_map.get(model_name) or []
+            #     if not isinstance(vectors, list):
+            #         raise ValueError("Invalid embeddings format from provider")
+            #     if len(vectors) != len(documents):
+            #         logger.warning(f"Embeddings count mismatch: got {len(vectors)} for {len(documents)} documents")
+
+            # OpenAI GMS Logic
+            gms_url = "https://gms.ssafy.io/gmsapi/api.openai.com/v1/embeddings"
+            target_model = "text-embedding-3-large"
+            
+            headers = {
+                "Content-Type": "application/json",
+                "Authorization": f"Bearer {settings.openai_api_key}"
             }
-            provider_url = settings.embedding_provider_url.rstrip("/") + "/api/v1/embedding/documents"
-            logger.info(f"Requesting external embeddings: url={provider_url}, model={model_name}, docs={len(documents)}")
-            async with httpx.AsyncClient(timeout=60.0, follow_redirects=True) as client:
-                resp = await client.post(provider_url, json=payload)
+            
+            payload = {
+                "model": target_model,
+                "input": documents
+            }
+            
+            logger.info(f"Requesting OpenAI GMS embeddings: url={gms_url}, model={target_model}, docs={len(documents)}")
+            
+            async with httpx.AsyncClient(timeout=60.0) as client:
+                resp = await client.post(gms_url, headers=headers, json=payload)
                 resp.raise_for_status()
                 data = resp.json()
-                # 기대 응답: result.data.embeddings[model_name] -> List[List[float]]
-                embeddings_map = (((data or {}).get("result") or {}).get("data") or {}).get("embeddings") or {}
-                vectors = embeddings_map.get(model_name) or []
-                if not isinstance(vectors, list):
-                    raise ValueError("Invalid embeddings format from provider")
+                
+                # OpenAI Response Format:
+                # {
+                #   "object": "list",
+                #   "data": [
+                #     {
+                #       "object": "embedding",
+                #       "index": 0,
+                #       "embedding": [ ... ]
+                #     },
+                #     ...
+                #   ]
+                # }
+                
+                openai_data = data.get("data", [])
+                # 정렬 (index 기준)
+                openai_data.sort(key=lambda x: x.get("index", 0))
+                
+                vectors = [item.get("embedding", []) for item in openai_data]
+                
                 if len(vectors) != len(documents):
                     logger.warning(f"Embeddings count mismatch: got {len(vectors)} for {len(documents)} documents")
         except Exception as e:

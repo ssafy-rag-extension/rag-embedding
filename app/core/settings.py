@@ -12,6 +12,7 @@ class Settings(BaseSettings):
 
     # External Embedding Provider
     embedding_provider_url: str = "https://aloojgpo171my1-8000.proxy.runpod.net"
+    openai_api_key: Optional[str] = None
 
     # Milvus 설정
     milvus_host: str
